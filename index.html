@@ -180,6 +180,9 @@
         currentUser = res.user;
         currentConfig = res.config;
 
+        // ★ [추가 1] 브라우저 탭을 닫기 전까지 새로고침(F5)해도 로그인 유지되도록 저장
+        sessionStorage.setItem('notice_user', JSON.stringify({ name, phone }));
+
         document.getElementById('login-view').classList.add('hidden');
         if (currentUser.role === '관리자') {
           document.getElementById('admin-view').classList.remove('hidden');
@@ -372,6 +375,9 @@
 
     function logout() {
       currentUser = null;
+      // ★ [추가 2] 명시적으로 로그아웃 버튼을 누를 때만 저장된 로그인 정보 삭제
+      sessionStorage.removeItem('notice_user');
+
       document.getElementById('user-view').classList.add('hidden');
       document.getElementById('admin-view').classList.add('hidden');
       document.getElementById('login-view').classList.remove('hidden');
@@ -381,6 +387,42 @@
     function escapeHtml(str) {
       return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
     }
+
+    // ★ [추가 3] 크롬 새로고침(F5) 또는 페이지 로드 시 자동 로그인 및 최신 데이터 갱신
+    window.addEventListener('DOMContentLoaded', async () => {
+      const saved = sessionStorage.getItem('notice_user');
+      if (!saved) return; // 저장된 기록이 없으면 평소처럼 로그인 화면 유지
+
+      try {
+        const { name, phone } = JSON.parse(saved);
+        if (!name || !phone) return;
+
+        setLoading(true);
+        const res = await callApi({ action: 'login', name, phone });
+        if (!res.success) {
+          // 권한이 변경되었거나 접속이 차단된 경우 기록 삭제 후 로그인 화면 유지
+          sessionStorage.removeItem('notice_user');
+          return;
+        }
+
+        currentUser = res.user;
+        currentConfig = res.config;
+
+        document.getElementById('login-view').classList.add('hidden');
+        if (currentUser.role === '관리자') {
+          document.getElementById('admin-view').classList.remove('hidden');
+          await refreshAdminData();
+        } else {
+          renderUserView(res.notices);
+          document.getElementById('user-view').classList.remove('hidden');
+        }
+      } catch (err) {
+        console.error('자동 복구 오류:', err);
+      } finally {
+        setLoading(false);
+      }
+    });
+
   </script>
 </body>
 </html>
